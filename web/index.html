@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Document Desk — Q&A workspace</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+  <header><div class="brand"><span class="brand-icon" aria-hidden="true">▤</span><div>Document Desk<small>RESEARCH WORKSPACE</small></div></div><span class="status"><i></i> Local workspace</span></header>
+  <main class="workspace">
+    <aside class="library"><div class="eyebrow">01 / LIBRARY</div><h1>Documents</h1><p class="muted">Add files to create your searchable workspace.</p>
+      <label class="upload" id="dropzone"><span class="upload-icon" aria-hidden="true">↑</span><strong>Upload a document</strong><span>Choose a file or drop it here</span><small>PDF, DOCX, TXT, MD · up to 10 MB</small><input id="file" type="file" accept=".pdf,.docx,.txt,.md"></label>
+      <p id="upload-status" role="status" class="message"></p>
+      <div class="list-head"><strong>File library</strong><span id="count">0</span></div><ul id="documents" class="documents"></ul>
+    </aside>
+    <section class="chat"><div class="chat-head"><div class="eyebrow">02 / QUESTION & ANSWER</div><h2>Ask your documents.</h2><p class="muted">Get answers grounded in your uploaded files, with supporting passages.</p></div>
+      <div id="conversation" class="conversation" aria-live="polite"><div class="welcome"><div class="spark" aria-hidden="true">✳</div><h3>Start a conversation</h3><p>Upload a file, then ask a question about its contents. Relevant sources will appear alongside the answer.</p></div></div>
+      <form id="question-form"><label for="question">Your question</label><div class="compose"><textarea id="question" rows="2" maxlength="2000" placeholder="What would you like to know?" required></textarea><button id="ask" type="submit">Ask <span aria-hidden="true">↗</span></button></div><p class="hint">Answers use the documents in this workspace.</p></form>
+    </section>
+  </main><script src="app.js"></script>
+</body></html>
