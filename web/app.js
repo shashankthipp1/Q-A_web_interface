@@ -6,6 +6,15 @@ const conversation = document.querySelector('#conversation');
 const form = document.querySelector('#question-form');
 const question = document.querySelector('#question');
 const ask = document.querySelector('#ask');
+const staticPreview = location.hostname.endsWith('github.io') || new URLSearchParams(location.search).has('preview');
+let stateless = false;
+const sessionDocuments = new Map();
+if (staticPreview) {
+  document.querySelector('.status').textContent = 'Browser preview';
+  document.querySelector('.upload small').textContent = 'TXT, MD · up to 10 MB';
+  fileInput.accept = '.txt,.md';
+  document.querySelector('.hint').textContent = 'Browser preview uses local text matching. Run FastAPI for the full workspace.';
+}
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -13,13 +22,33 @@ function element(tag, className, text) {
   return node;
 }
 async function api(url, options) {
+  if (staticPreview) return previewApi(url, options);
+  const method = options?.method || 'GET';
+  if (stateless) {
+    if (url === '/api/documents' && method === 'GET') {
+      return [...sessionDocuments.values()].map(d => ({id:d.id, name:d.name, chunks:d.passages.length}));
+    }
+    if (url.startsWith('/api/documents/') && method === 'DELETE') {
+      sessionDocuments.delete(url.split('/').pop()); return null;
+    }
+    if (url === '/api/ask' && method === 'POST') {
+      options = {...options, body: JSON.stringify({...JSON.parse(options.body), documents:[...sessionDocuments.values()]})};
+    }
+  }
   const response = await fetch(url, options);
   if (!response.ok) {
     let detail = 'Request failed.';
     try { const data = await response.json(); if (typeof data.detail === 'string') detail = data.detail; } catch {}
     throw new Error(detail);
   }
-  return response.status === 204 ? null : response.json();
+  if (response.status === 204) return null;
+  const result = await response.json();
+  if (stateless && url === '/api/documents' && method === 'POST') {
+    const size = [...sessionDocuments.values(), result].reduce((sum, d) => sum + d.passages.reduce((n,p) => n + p.text.length, 0), 0);
+    if (size > 800000 || sessionDocuments.size >= 20) throw new Error('Hosted workspace limit reached. Remove a document first.');
+    sessionDocuments.set(result.id, {id:result.id, name:result.name, passages:result.passages});
+  }
+  return result;
 }
 async function refresh() {
   const docs = await api('/api/documents');
@@ -69,4 +98,17 @@ form.addEventListener('submit', async e => {
   } catch (error) { answer.textContent = error.message; }
   finally { ask.disabled = false; question.focus(); }
 });
-refresh().catch(error => { statusLine.textContent = error.message; });
+async function initialize() {
+  if (!staticPreview) {
+    const response = await fetch('/api/config');
+    if (!response.ok) throw new Error('Could not initialize the workspace.');
+    stateless = (await response.json()).stateless;
+    if (stateless) {
+      document.querySelector('.status').textContent = 'Hosted workspace';
+      document.querySelector('.upload small').textContent = 'PDF, DOCX, TXT, MD · up to 2 MB';
+      document.querySelector('.hint').textContent = 'Documents stay in this tab until it is closed or reloaded.';
+    }
+  }
+  await refresh();
+}
+initialize().catch(error => { statusLine.textContent = error.message; });

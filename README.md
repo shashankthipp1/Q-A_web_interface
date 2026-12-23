@@ -30,3 +30,11 @@ Documents and their index live in server memory and are cleared on restart. This
 ## Verification
 
 Run `python -m unittest discover -s tests` from the project directory. The retrieval tests cover chunking, citations and empty results. The upload, question, source expansion and removal flow was also checked in Chrome. The optional Ollama integration requires a running local model and was not exercised in these checks.
+
+## Vercel
+
+Vercel detects the FastAPI app in `app/main.py`. Hosted sessions keep indexed passages in the browser tab and send them with each question, so requests can run on different function instances. The hosted limit is 2 MB per upload and 800,000 characters of indexed text per workspace. Refreshing the tab clears its documents. The default hosted answer mode is extractive.
+
+## Static browser preview
+
+GitHub Pages can serve the files in `web/` as a browser-only preview. It accepts TXT and MD files and keeps them in the current tab's memory. It uses local text matching. Run the FastAPI application for PDF, DOCX, BM25 retrieval and optional Ollama generation. Add `?preview=1` to the local app URL to try the browser preview.

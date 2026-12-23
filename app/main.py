@@ -21,6 +21,30 @@ SUPPORTED = {".txt", ".md", ".pdf", ".docx"}
 
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+    documents: list["IndexedDocument"] | None = None
+
+
+class Passage(BaseModel):
+    page: int = Field(ge=1)
+    text: str = Field(max_length=10000)
+
+
+class IndexedDocument(BaseModel):
+    id: str = Field(max_length=100)
+    name: str = Field(max_length=255)
+    passages: list[Passage] = Field(max_length=1000)
+
+
+Question.model_rebuild()
+
+
+def stateless():
+    return bool(os.getenv("VERCEL"))
+
+
+@app.get("/api/config")
+def config():
+    return {"stateless": stateless()}
 
 
 @app.get("/api/documents")
@@ -34,9 +58,10 @@ async def upload_document(file: UploadFile = File(...)):
     name = Path(file.filename or "document").name
     if Path(name).suffix.lower() not in SUPPORTED:
         raise HTTPException(400, "Use a TXT, MD, PDF or DOCX file.")
-    data = await file.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise HTTPException(413, "File exceeds the 10 MB limit.")
+    limit = 2 * 1024 * 1024 if stateless() else MAX_BYTES
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, "File exceeds the upload limit.")
     try:
         chunks = chunk_pages(extract(data, name))
     except Exception as exc:
@@ -44,6 +69,10 @@ async def upload_document(file: UploadFile = File(...)):
     if not chunks:
         raise HTTPException(400, "No text was found in the document.")
     key = str(uuid.uuid4())
+    if stateless():
+        if sum(len(c["text"]) for c in chunks) > 400000 or any(len(c["text"]) > 10000 for c in chunks):
+            raise HTTPException(413, "Document text exceeds the hosted preview limit.")
+        return {"id": key, "name": name, "chunks": len(chunks), "passages": chunks}
     with lock:
         documents[key] = {"name": name, "chunks": chunks}
     return {"id": key, "name": name, "chunks": len(chunks)}
@@ -79,11 +108,20 @@ def ask(body: Question):
     question = body.question.strip()
     if not question:
         raise HTTPException(400, "Enter a question.")
-    with lock:
-        if not documents:
+    if stateless():
+        supplied = body.documents or []
+        if len(supplied) > 20 or sum(len(p.text) for d in supplied for p in d.passages) > 800000:
+            raise HTTPException(413, "Workspace exceeds the hosted text limit.")
+        chunks = [{**p.model_dump(), "name": d.name, "document_id": d.id}
+                  for d in supplied for p in d.passages]
+        if not chunks:
             raise HTTPException(400, "Upload a document first.")
-        chunks = [{**chunk, "name": doc["name"], "document_id": key}
-                  for key, doc in documents.items() for chunk in doc["chunks"]]
+    else:
+        with lock:
+            if not documents:
+                raise HTTPException(400, "Upload a document first.")
+            chunks = [{**chunk, "name": doc["name"], "document_id": key}
+                      for key, doc in documents.items() for chunk in doc["chunks"]]
     passages = retrieve(question, chunks)
     answer, mode = generate_answer(question, passages)
     return {"answer": answer, "mode": mode, "sources": [
@@ -91,4 +129,4 @@ def ask(body: Question):
         for i, p in enumerate(passages, 1)]}
 
 
-app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent.parent / "web", html=True), name="web")
+app.mount("/", StaticFiles(directory="web", html=True), name="web")
